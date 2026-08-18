@@ -64,6 +64,16 @@
     padding:7px 2px; cursor:pointer
   }
   .seg button[aria-pressed="true"]{background:var(--ink); color:#fff; font-weight:700}
+  .nameRow{display:flex; align-items:center; gap:6px; margin-bottom:9px}
+  #fnameIn{
+    flex:1; min-width:0; font:inherit; font-size:12.5px; padding:7px 9px;
+    border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink)
+  }
+  #fnameIn:focus{outline:none; border-color:var(--amber); box-shadow:0 0 0 3px rgba(246,164,0,.16)}
+  #fnameIn:disabled{background:var(--paper); color:var(--ink-3)}
+  #fnameIn.warn{border-color:#D93F3F; box-shadow:0 0 0 3px rgba(217,63,63,.14)}
+  .ext{font-size:12.5px; color:var(--ink-3); flex:none}
+  .sw2{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2); margin-bottom:11px}
   .note{margin:9px 0 0; font-size:11.5px; color:var(--ink-3)}
 
   /* プレビュー領域：サイズはJSが決める。CSSでは比率計算をしない */
@@ -150,6 +160,12 @@
         <button data-v="jpeg" aria-pressed="true">JPEG</button>
         <button data-v="png">PNG</button>
       </div></div>
+      <label class="f" for="fnameIn">ファイル名</label>
+      <div class="nameRow">
+        <input type="text" id="fnameIn" placeholder="写真を選ぶと自動で入ります" disabled>
+        <span class="ext" id="extLabel">.jpg</span>
+      </div>
+      <label class="sw2"><input type="checkbox" id="autoNum">連番を付ける（_01, _02…）</label>
       <button class="btn btn-dl" id="dl" disabled>この画像を保存</button>
       <p class="note" id="outNote"></p>
     </div>
@@ -202,8 +218,20 @@ const els = {
   zoomVal:document.getElementById('zoomVal'), reset:document.getElementById('reset'),
   empty:document.getElementById('empty'), keep:document.getElementById('keep'),
   outNote:document.getElementById('outNote'),
-  rot:document.getElementById('rot'), rotVal:document.getElementById('rotVal')
+  rot:document.getElementById('rot'), rotVal:document.getElementById('rotVal'),
+  fnameIn:document.getElementById('fnameIn'), extLabel:document.getElementById('extLabel'),
+  autoNum:document.getElementById('autoNum')
 };
+let seq = 1;
+
+function sanitize(s){
+  return (s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/^\.+/, '').trim().slice(0, 80);
+}
+function currentName(){
+  let base = sanitize(els.fnameIn.value) || baseName || 'image';
+  if (els.autoNum.checked) base += '_' + String(seq).padStart(2, '0');
+  return base + '.' + (outFmt === 'png' ? 'png' : 'jpg');
+}
 
 const frame = new Image();
 let frameReady = false;
@@ -308,6 +336,9 @@ function loadFile(f){
       els.fname.textContent = f.name + '（' + img.width + '×' + img.height + '）';
       els.empty.style.display = 'none';
       els.dl.disabled = false; els.zoom.disabled = false; els.rot.disabled = false;
+      els.fnameIn.disabled = false;
+      if (!els.fnameIn.dataset.touched) els.fnameIn.value = baseName + '_ease';
+      seq = 1;
       updateNote();
     };
     img.onerror = () => { els.fname.textContent = 'この画像は読み込めませんでした'; };
@@ -318,10 +349,16 @@ function loadFile(f){
 }
 
 function updateNote(){
-  els.outNote.textContent = photo
-    ? outSize + ' × ' + outSize + ' px / ' + baseName + '_ease.' + (outFmt === 'png' ? 'png' : 'jpg')
-    : '';
+  els.extLabel.textContent = '.' + (outFmt === 'png' ? 'png' : 'jpg');
+  if (!photo) { els.outNote.textContent = ''; return; }
+  const bad = els.fnameIn.value !== sanitize(els.fnameIn.value);
+  els.fnameIn.classList.toggle('warn', bad);
+  els.outNote.textContent = bad
+    ? '使えない文字は保存時に取り除かれます'
+    : outSize + ' × ' + outSize + ' px / ' + currentName();
 }
+els.fnameIn.addEventListener('input', () => { els.fnameIn.dataset.touched = '1'; updateNote(); });
+els.autoNum.addEventListener('change', updateNote);
 
 els.pick.onclick = e => { e.stopPropagation(); els.file.click(); };
 els.drop.onclick = () => els.file.click();
@@ -398,17 +435,21 @@ seg('segSize', v => { outSize = +v; updateNote(); });
 seg('segFmt', v => { outFmt = v; updateNote(); });
 
 els.dl.onclick = () => {
+  const name = currentName();
   const c = document.createElement('canvas');
   c.width = c.height = outSize;
   paint(c.getContext('2d'), outSize);
   c.toBlob(b => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(b);
-    a.download = baseName + '_ease.' + (outFmt === 'png' ? 'png' : 'jpg');
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    if (els.autoNum.checked) seq++;
+    updateNote();
   }, outFmt === 'png' ? 'image/png' : 'image/jpeg', 0.92);
 };
 
+updateNote();
 draw();
 </script>
